@@ -278,9 +278,6 @@
 
     /* ── Load stats ── */
     function loadStats() {
-        // Re-use the get_products endpoint with high limit to count
-        // For large stores we use a lightweight approach:
-        // published: filter=published, get total; all: filter=all, get total
         $.post(TM.ajax_url, {
             action: 'tm_get_products',
             nonce:  TM.nonce,
@@ -300,30 +297,7 @@
             search: '',
         }, function (res) {
             if (res.success) {
-                // Count from returned products (may be partial page; use length)
-                // If pages > 1 we'd need to sum, but for now show page 1 count as minimum
-                // Actually res.data.products.length gives us page-1 only.
-                // We store the total in a loop below.
-                loadPublishedCount(1, 0);
-            }
-        });
-    }
-
-    function loadPublishedCount(page, accumulated) {
-        $.post(TM.ajax_url, {
-            action: 'tm_get_products',
-            nonce:  TM.nonce,
-            page:   page,
-            filter: 'published',
-            search: '',
-        }, function (res) {
-            if (res.success) {
-                accumulated += res.data.products.length;
-                if (page < res.data.pages) {
-                    loadPublishedCount(page + 1, accumulated);
-                } else {
-                    $('#stat-published').text(accumulated);
-                }
+                $('#stat-published').text(res.data.total);
             }
         });
     }

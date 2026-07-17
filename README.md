@@ -57,4 +57,6 @@ Questo corrisponde esattamente a quello che faresti manualmente da **Prodotti â†
 - Regola automatica: includere/escludere prodotti in base a categoria, marca, presenza di stock, ecc.
 - Log delle modifiche (chi ha aggiunto/rimosso cosa e quando).
 
-Se vuoi una di queste, dimmelo e la aggiungo.
+# 7pScript Code
+7pScript Code per la gestione del feed Trovaprezzi, che legge l'attributo locale `trovaprezzi = Pubblicato` e genera il feed XML. Non incluso in questo plugin, ma disponibile separatamente su richiesta, questi file devono essere nella cartella main del tuo sito WordPress. 
+Sui file pdf ci sono le indicazione per l'installazione e la configurazione dello script.
