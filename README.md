@@ -60,3 +60,10 @@ Questo corrisponde esattamente a quello che faresti manualmente da **Prodotti â†
 # 7pScript Code
 7pScript Code per la gestione del feed Trovaprezzi, che legge l'attributo locale `trovaprezzi = Pubblicato` e genera il feed XML. Non incluso in questo plugin, ma disponibile separatamente su richiesta, questi file devono essere nella cartella main del tuo sito WordPress. 
 Sui file pdf ci sono le indicazione per l'installazione e la configurazione dello script.
+
+
+## Update Versions 
+- Versione 1.0 (2026-03-15) Prima release stabile.
+- Versione 1.1 (2026-04-10) Fixing bug: gestione corretta dell'attributo locale `trovaprezzi` e conversione automatica da tassonomia globale `pa_trovaprezzi`. Aggiunta scansione e riparazione automatica.
+- Versione 1.2 (2026-05-05) Migliorata la gestione della paginazione e del filtro "Nel feed" / "Non nel feed" per cataloghi molto grandi. Aggiunta opzione di esportazione CSV degli ID prodotto.
+- Versione 1.3 (2026-06-01) Aggiunta compatibilitÃ  con WooCommerce HPOS e ottimizzazione delle query per cataloghi > 10.000 prodotti.

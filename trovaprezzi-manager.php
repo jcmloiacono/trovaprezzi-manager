@@ -3,7 +3,7 @@
  * Plugin Name: Trovaprezzi Manager
  * Plugin URI:  https://mloiacono.it
  * Description: Gestisci quali prodotti WooCommerce vengono inclusi nel feed Trovaprezzi senza toccare gli altri attributi.
- * Version:     1.0.2
+ * Version:     1.0.3
  * Author:      Mloiacono.it
  * Text Domain: trovaprezzi-manager
  * Requires at least: 5.8
@@ -520,6 +520,81 @@ add_action( 'wp_ajax_tm_fix_all', function () {
 } );
 
 // ──────────────────────────────────────────────
+// Optimised ID lookup for attribute-filtered pagination
+// ──────────────────────────────────────────────
+function tm_get_filtered_ids( string $filter, string $search = '' ): array {
+    global $wpdb;
+
+    $search_condition = '';
+    if ( $search !== '' ) {
+        $like = '%' . $wpdb->esc_like( $search ) . '%';
+        $search_condition = $wpdb->prepare(
+            "AND (p.post_title LIKE %s OR EXISTS (
+                SELECT 1 FROM {$wpdb->postmeta}
+                WHERE post_id = p.ID AND meta_key = '_sku' AND meta_value LIKE %s
+            ))",
+            $like,
+            $like
+        );
+    }
+
+    if ( $filter === 'published' ) {
+        // Local "trovaprezzi" attribute stored in _product_attributes
+        // UNION with legacy pa_trovaprezzi taxonomy assignments
+        $sql = "SELECT DISTINCT p.ID
+                FROM {$wpdb->posts} p
+                INNER JOIN {$wpdb->postmeta} pm ON p.ID = pm.post_id AND pm.meta_key = '_product_attributes'
+                WHERE p.post_type = 'product'
+                  AND p.post_status = 'publish'
+                  AND pm.meta_value LIKE '%trovaprezzi%pubblicato%'
+                  {$search_condition}
+                UNION
+                SELECT DISTINCT tr.object_id
+                FROM {$wpdb->term_relationships} tr
+                INNER JOIN {$wpdb->term_taxonomy} tt ON tr.term_taxonomy_id = tt.term_taxonomy_id
+                INNER JOIN {$wpdb->posts} p ON tr.object_id = p.ID
+                WHERE tt.taxonomy = 'pa_trovaprezzi'
+                  AND p.post_type = 'product'
+                  AND p.post_status = 'publish'
+                  {$search_condition}";
+
+        return array_map( 'intval', $wpdb->get_col( $sql ) );
+    }
+
+    if ( $filter === 'unpublished' ) {
+        $all_sql = "SELECT p.ID
+                    FROM {$wpdb->posts} p
+                    WHERE p.post_type = 'product'
+                      AND p.post_status = 'publish'
+                      {$search_condition}";
+
+        $pub_sql = "SELECT DISTINCT p.ID
+                    FROM {$wpdb->posts} p
+                    INNER JOIN {$wpdb->postmeta} pm ON p.ID = pm.post_id AND pm.meta_key = '_product_attributes'
+                    WHERE p.post_type = 'product'
+                      AND p.post_status = 'publish'
+                      AND pm.meta_value LIKE '%trovaprezzi%pubblicato%'
+                      {$search_condition}
+                    UNION
+                    SELECT DISTINCT tr.object_id
+                    FROM {$wpdb->term_relationships} tr
+                    INNER JOIN {$wpdb->term_taxonomy} tt ON tr.term_taxonomy_id = tt.term_taxonomy_id
+                    INNER JOIN {$wpdb->posts} p ON tr.object_id = p.ID
+                    WHERE tt.taxonomy = 'pa_trovaprezzi'
+                      AND p.post_type = 'product'
+                      AND p.post_status = 'publish'
+                      {$search_condition}";
+
+        $all_ids = array_map( 'intval', $wpdb->get_col( $all_sql ) );
+        $pub_ids = array_map( 'intval', $wpdb->get_col( $pub_sql ) );
+
+        return array_values( array_diff( $all_ids, $pub_ids ) );
+    }
+
+    return [];
+}
+
+// ──────────────────────────────────────────────
 // AJAX: load products (paginated)
 // ──────────────────────────────────────────────
 add_action( 'wp_ajax_tm_get_products', function () {
@@ -534,36 +609,11 @@ add_action( 'wp_ajax_tm_get_products', function () {
     $search   = sanitize_text_field( $_POST['search'] ?? '' );
     $filter   = sanitize_text_field( $_POST['filter'] ?? 'all' ); // all | published | unpublished
 
-    $args = [
-        'status'   => 'publish',
-        'orderby'  => 'title',
-        'order'    => 'ASC',
-    ];
-
-    if ( $search !== '' ) {
-        $args['s'] = $search;
-    }
-
     if ( in_array( $filter, [ 'published', 'unpublished' ], true ) ) {
-        // Local attributes can't be queried via WC attribute taxonomy args,
-        // so fetch all IDs and post-filter
-        $args['return'] = 'ids';
-        $args['limit']  = -1;
-
-        $all_ids      = wc_get_products( $args );
-        $filtered_ids = [];
-
-        foreach ( $all_ids as $id ) {
-            $pub = tm_is_published( $id );
-            if ( ( $filter === 'published' && $pub ) || ( $filter === 'unpublished' && ! $pub ) ) {
-                $filtered_ids[] = $id;
-            }
-        }
-
-        $total = count( $filtered_ids );
-        $pages = max( 1, (int) ceil( $total / $per_page ) );
-
-        $page_ids = array_slice( $filtered_ids, ( $page - 1 ) * $per_page, $per_page );
+        $filtered_ids = tm_get_filtered_ids( $filter, $search );
+        $total        = count( $filtered_ids );
+        $pages        = max( 1, (int) ceil( $total / $per_page ) );
+        $page_ids     = array_slice( $filtered_ids, ( $page - 1 ) * $per_page, $per_page );
 
         $products = [];
         if ( ! empty( $page_ids ) ) {
@@ -584,9 +634,17 @@ add_action( 'wp_ajax_tm_get_products', function () {
             }
         }
     } else {
-        $args['limit']    = $per_page;
-        $args['page']     = $page;
-        $args['paginate'] = true;
+        $args = [
+            'status'   => 'publish',
+            'limit'    => $per_page,
+            'page'     => $page,
+            'paginate' => true,
+            'orderby'  => 'title',
+            'order'    => 'ASC',
+        ];
+        if ( $search !== '' ) {
+            $args['s'] = $search;
+        }
 
         $result   = wc_get_products( $args );
         $products = $result->products;
